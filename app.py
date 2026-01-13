@@ -2,57 +2,50 @@ import streamlit as st
 import pandas as pd
 
 st.set_page_config(page_title="New Store Allocation", layout="wide")
+
 st.title("🛍️ New Store Allocation Software")
 
-st.sidebar.header("Upload Input Files")
+st.markdown("Upload store & stock files to generate allocation")
 
-store_file = st.sidebar.file_uploader("Store Master", type=["xlsx"])
-style_file = st.sidebar.file_uploader("Style Master", type=["xlsx"])
-curve_file = st.sidebar.file_uploader("Size Curve", type=["xlsx"])
-stock_file = st.sidebar.file_uploader("Warehouse Stock", type=["xlsx"])
+# Upload files
+store_file = st.file_uploader("Upload Store Master", type=["xlsx"])
+stock_file = st.file_uploader("Upload Stock File", type=["xlsx"])
 
-if store_file and style_file and curve_file and stock_file:
+if store_file and stock_file:
     stores = pd.read_excel(store_file)
-    styles = pd.read_excel(style_file)
-    curves = pd.read_excel(curve_file)
     stock = pd.read_excel(stock_file)
+
+    new_stores = stores[stores["Store_Type"] == "New"]
+    store_count = len(new_stores)
 
     allocation = []
 
-    for _, store in stores.iterrows():
-        for _, style in styles.iterrows():
-            curve = curves[curves["category"] == style["category"]]
-            wh = stock[stock["style"] == style["style"]]
+    for _, row in stock.iterrows():
+        per_store_qty = row["Total_Stock"] // store_count
+        for store in new_stores["Store"]:
+            allocation.append([
+                store,
+                row["Style"],
+                row["Category"],
+                per_store_qty
+            ])
 
-            depth = style["depth"]
-
-            for _, c in curve.iterrows():
-                size_qty = round(depth * c["pct"])
-                available = wh[wh["size"] == c["size"]]["qty"].sum()
-                final_qty = min(size_qty, available)
-
-                if final_qty > 0:
-                    allocation.append([
-                        store["store_code"],
-                        store["store_size"],
-                        style["style"],
-                        c["size"],
-                        final_qty
-                    ])
-
-    result = pd.DataFrame(
+    allocation_df = pd.DataFrame(
         allocation,
-        columns=["Store", "Store Size", "Style", "Size", "Qty"]
+        columns=["Store", "Style", "Category", "Allocated_Qty"]
     )
 
-    st.subheader("📊 Allocation Output")
-    st.dataframe(result, use_container_width=True)
+    st.subheader("📊 Allocation Result")
+    st.dataframe(allocation_df)
 
     st.download_button(
         "⬇️ Download Allocation",
-        result.to_csv(index=False),
-        "new_store_allocation.csv"
+        allocation_df.to_csv(index=False),
+        "new_store_allocation.csv",
+        "text/csv"
     )
-
 else:
-    st.info("⬅️ Upload all files to generate allocation")
+    st.info("Please upload both files to proceed")
+
+
+
